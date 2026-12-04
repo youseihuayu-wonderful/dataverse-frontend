@@ -15,6 +15,7 @@ interface UseLoadDatasetCurationStatusProps {
 interface LoadedCurationStatus {
   datasetId: string
   canPublishDataset: boolean
+  canUpdateDataset: boolean
   refreshKey: number
   currentStatus: DatasetCurationStatus | null
   allowedLabels: string[]
@@ -33,6 +34,7 @@ export const useLoadDatasetCurationStatus = ({
 
   const datasetId = dataset?.persistentId
   const canPublishDataset = dataset?.permissions.canPublishDataset ?? false
+  const canUpdateDataset = dataset?.permissions.canUpdateDataset ?? false
   const isEligible =
     isAuthenticated &&
     dataset !== undefined &&
@@ -58,6 +60,7 @@ export const useLoadDatasetCurationStatus = ({
       setLoadedStatus({
         datasetId,
         canPublishDataset,
+        canUpdateDataset,
         refreshKey,
         canSeeCurationStatus: statusResult.status === 'fulfilled',
         currentStatus: statusResult.status === 'fulfilled' ? statusResult.value : null,
@@ -70,7 +73,7 @@ export const useLoadDatasetCurationStatus = ({
     return () => {
       isCancelled = true
     }
-  }, [datasetRepository, datasetId, isEligible, canPublishDataset, refreshKey])
+  }, [datasetRepository, datasetId, isEligible, canPublishDataset, canUpdateDataset, refreshKey])
 
   const refreshCurationStatus = useCallback(() => setRefreshKey((key) => key + 1), [])
 
@@ -79,6 +82,7 @@ export const useLoadDatasetCurationStatus = ({
     isEligible &&
     loadedStatus.datasetId === datasetId &&
     loadedStatus.canPublishDataset === canPublishDataset &&
+    loadedStatus.canUpdateDataset === canUpdateDataset &&
     loadedStatus.refreshKey === refreshKey
       ? loadedStatus
       : null

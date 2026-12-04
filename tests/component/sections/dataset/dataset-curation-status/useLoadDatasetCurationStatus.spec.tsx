@@ -87,31 +87,34 @@ describe('useLoadDatasetCurationStatus', () => {
     cy.wrap(datasetRepository.getAllowedCurationLabels).should('not.have.been.called')
   })
 
-  it('clears the status when publishing permission is removed and the backend denies reading', async () => {
-    const curatorDataset = draftDataset()
-    const readOnlyDataset = DatasetMother.create({
-      persistentId: curatorDataset.persistentId,
-      version: curatorDataset.version,
-      permissions: DatasetPermissionsMother.createWithNoDatasetPermissions()
+  for (const canPublishDataset of [true, false]) {
+    const permission = canPublishDataset ? 'publishing' : 'editing'
+    it(`clears stale status after ${permission} permission is revoked`, async () => {
+      const initialDataset = draftDataset(canPublishDataset)
+      const readOnlyDataset = DatasetMother.create({
+        persistentId: initialDataset.persistentId,
+        version: initialDataset.version,
+        permissions: DatasetPermissionsMother.createWithNoDatasetPermissions()
+      })
+      const { result, rerender } = renderHook(
+        ({ dataset }) =>
+          useLoadDatasetCurationStatus({ datasetRepository, dataset, isAuthenticated: true }),
+        { initialProps: { dataset: initialDataset } }
+      )
+
+      await waitFor(() => expect(result.current.currentStatus).to.deep.equal(currentStatus))
+      datasetRepository.getCurationStatus = cy.stub().rejects(new Error('Forbidden'))
+
+      rerender({ dataset: readOnlyDataset })
+      expect(result.current.currentStatus).to.equal(null)
+      expect(result.current.canChangeCurationStatus).to.equal(false)
+
+      await act(() => Promise.resolve())
+      expect(result.current.canSeeCurationStatus).to.equal(false)
+      expect(result.current.currentStatus).to.equal(null)
+      expect(result.current.allowedLabels).to.deep.equal([])
     })
-    const { result, rerender } = renderHook(
-      ({ dataset }) =>
-        useLoadDatasetCurationStatus({ datasetRepository, dataset, isAuthenticated: true }),
-      { initialProps: { dataset: curatorDataset } }
-    )
-
-    await waitFor(() => expect(result.current.currentStatus).to.deep.equal(currentStatus))
-    datasetRepository.getCurationStatus = cy.stub().rejects(new Error('Forbidden'))
-
-    rerender({ dataset: readOnlyDataset })
-    expect(result.current.currentStatus).to.equal(null)
-    expect(result.current.canChangeCurationStatus).to.equal(false)
-
-    await act(() => Promise.resolve())
-    expect(result.current.canSeeCurationStatus).to.equal(false)
-    expect(result.current.currentStatus).to.equal(null)
-    expect(result.current.allowedLabels).to.deep.equal([])
-  })
+  }
 
   it('hides the status when the user is not allowed to read it', async () => {
     datasetRepository.getCurationStatus = cy.stub().rejects(new Error('Forbidden'))
