@@ -12,14 +12,23 @@ interface UseLoadDatasetCurationStatusProps {
   isAuthenticated: boolean
 }
 
+interface LoadedCurationStatus {
+  datasetId: string
+  canPublishDataset: boolean
+  refreshKey: number
+  currentStatus: DatasetCurationStatus | null
+  allowedLabels: string[]
+  canSeeCurationStatus: boolean
+}
+
+const EMPTY_LABELS: string[] = []
+
 export const useLoadDatasetCurationStatus = ({
   datasetRepository,
   dataset,
   isAuthenticated
 }: UseLoadDatasetCurationStatusProps): DatasetCurationStatusContextProps => {
-  const [currentStatus, setCurrentStatus] = useState<DatasetCurationStatus | null>(null)
-  const [allowedLabels, setAllowedLabels] = useState<string[]>([])
-  const [canSeeCurationStatus, setCanSeeCurationStatus] = useState<boolean>(false)
+  const [loadedStatus, setLoadedStatus] = useState<LoadedCurationStatus | null>(null)
   const [refreshKey, setRefreshKey] = useState<number>(0)
 
   const datasetId = dataset?.persistentId
@@ -28,32 +37,32 @@ export const useLoadDatasetCurationStatus = ({
     isAuthenticated &&
     dataset !== undefined &&
     dataset.version.isLatest &&
-    dataset.version.publishingStatus === DatasetPublishingStatus.DRAFT &&
-    (dataset.permissions.canPublishDataset || dataset.permissions.canUpdateDataset)
+    dataset.version.publishingStatus === DatasetPublishingStatus.DRAFT
 
   useEffect(() => {
     let isCancelled = false
 
-    if (!isEligible || !datasetId) {
-      setCurrentStatus(null)
-      setAllowedLabels((labels) => (labels.length === 0 ? labels : []))
-      setCanSeeCurationStatus(false)
-      return
-    }
+    setLoadedStatus(null)
+    if (!isEligible || !datasetId) return
 
     const loadCurationStatus = async () => {
       const [statusResult, labelsResult] = await Promise.allSettled([
         getDatasetCurationStatus(datasetRepository, datasetId),
         canPublishDataset
           ? getAllowedDatasetCurationLabels(datasetRepository, datasetId)
-          : Promise.resolve([])
+          : Promise.resolve(EMPTY_LABELS)
       ])
 
       if (isCancelled) return
 
-      setCanSeeCurationStatus(statusResult.status === 'fulfilled')
-      setCurrentStatus(statusResult.status === 'fulfilled' ? statusResult.value : null)
-      setAllowedLabels(labelsResult.status === 'fulfilled' ? labelsResult.value : [])
+      setLoadedStatus({
+        datasetId,
+        canPublishDataset,
+        refreshKey,
+        canSeeCurationStatus: statusResult.status === 'fulfilled',
+        currentStatus: statusResult.status === 'fulfilled' ? statusResult.value : null,
+        allowedLabels: labelsResult.status === 'fulfilled' ? labelsResult.value : EMPTY_LABELS
+      })
     }
 
     void loadCurationStatus()
@@ -65,8 +74,19 @@ export const useLoadDatasetCurationStatus = ({
 
   const refreshCurationStatus = useCallback(() => setRefreshKey((key) => key + 1), [])
 
+  const currentState =
+    loadedStatus &&
+    isEligible &&
+    loadedStatus.datasetId === datasetId &&
+    loadedStatus.canPublishDataset === canPublishDataset &&
+    loadedStatus.refreshKey === refreshKey
+      ? loadedStatus
+      : null
+  const allowedLabels = currentState?.allowedLabels ?? EMPTY_LABELS
+  const canSeeCurationStatus = currentState?.canSeeCurationStatus ?? false
+
   return {
-    currentStatus,
+    currentStatus: currentState?.currentStatus ?? null,
     allowedLabels,
     canSeeCurationStatus,
     canChangeCurationStatus: canSeeCurationStatus && canPublishDataset && allowedLabels.length > 0,
